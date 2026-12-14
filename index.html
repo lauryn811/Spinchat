@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SpinChat</title>
+  <script>
+    /* Apply the saved theme before the page paints, so there is no flash. */
+    try { var t = localStorage.getItem("spin.theme"); if (t) document.documentElement.dataset.theme = JSON.parse(t); } catch (e) {}
+  </script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ asset_v('style.css') }}">
+</head>
+<body data-mode="video">
+  <script id="boot" type="application/json">{{ boot | tojson }}</script>
+
+  <!-- ================= Start screen ================= -->
+  <main id="landing">
+    <header class="topbar">
+      <span id="account-bar"></span>
+      <button type="button" class="icon-btn js-sound" title="Sound effects on/off" aria-label="Toggle sound"></button>
+      <button type="button" class="icon-btn js-theme" title="Dark / light theme" aria-label="Toggle theme"></button>
+    </header>
+
+    <section class="hero">
+      <div class="logo">SpinChat</div>
+      <p class="tagline">Meet someone new. One click, one random stranger.</p>
+      <div class="online"><span class="dot"></span><span><span id="online-count">0</span> online now</span></div>
+
+      <form id="start-form" class="card" autocomplete="off">
+        <div class="seg" role="radiogroup" aria-label="Chat mode">
+          <label><input type="radio" name="mode" value="video" checked><span>📹 Video chat</span></label>
+          <label><input type="radio" name="mode" value="text"><span>💬 Text only</span></label>
+        </div>
+
+        <div class="row2">
+          <label class="field">Nickname
+            <input id="nick" maxlength="20" placeholder="Stranger">
+          </label>
+          <label class="field">Country
+            <select id="country"></select>
+          </label>
+        </div>
+
+        <label class="field">Interests <small>(up to 5. Press Enter after each)</small>
+          <div id="tags" class="tags"><input id="tag-input" maxlength="20" placeholder="music, football, anime..."></div>
+        </label>
+
+        <div class="row2">
+          <label class="field">I speak
+            <select id="lang"></select>
+          </label>
+          <label class="check inline"><input type="checkbox" id="lang-only"> Only match people who speak my language</label>
+        </div>
+
+        <details class="adv">
+          <summary>More filters</summary>
+          <div class="row2">
+            <label class="field">I am
+              <select id="gender">
+                <option value="">Prefer not to say</option>
+                <option value="m">Man</option>
+                <option value="f">Woman</option>
+                <option value="o">Other</option>
+              </select>
+            </label>
+            <label class="field">Looking for
+              <select id="looking">
+                <option value="any">Anyone</option>
+                <option value="m">Men</option>
+                <option value="f">Women</option>
+                <option value="o">Other</option>
+              </select>
+            </label>
+          </div>
+          <small class="fine">Gender is self-declared and can't be verified.</small>
+        </details>
+
+        <label class="check"><input type="checkbox" id="autoblur" checked> Blur explicit video automatically (runs on your device)</label>
+        <label class="check boxed"><input type="checkbox" id="age"> I am 18 or older, and I'll be respectful. I can skip or report anyone at any time.</label>
+
+        <button type="submit" id="start" class="cta" disabled>Start</button>
+        <div class="error" id="landing-error" role="alert"></div>
+        <div class="fine">Video chat asks to use your camera and microphone. Video goes straight between you and the other person.</div>
+      </form>
+    </section>
+  </main>
+
+  <!-- ================= Chat screen ================= -->
+  <div id="app" class="hidden">
+    <section class="stage" id="stage">
+
+      <div class="remote video-only">
+        <video id="remote" autoplay playsinline></video>
+        <div id="partner-chip" class="chip hidden"></div>
+        <div class="video-tools">
+          <button type="button" id="btn-fs" class="icon-btn small" title="Fullscreen" aria-label="Fullscreen">⛶</button>
+        </div>
+        <div id="overlay" class="overlay">
+          <div class="spinner"></div>
+          <div id="status">Looking for someone...</div>
+        </div>
+        <div id="blur-note" class="overlay hidden">
+          <div class="big">🛡️</div>
+          <div>This video may contain explicit content, so it's hidden.</div>
+          <div class="row-btns">
+            <button type="button" id="btn-show-blur" class="plain">Show anyway</button>
+            <button type="button" id="btn-blur-next" class="cta small">Next</button>
+          </div>
+        </div>
+        <div class="local"><video id="local" autoplay playsinline muted></video></div>
+      </div>
+
+      <div id="text-banner" class="text-banner text-only">
+        <div class="spinner" id="text-spinner"></div>
+        <div id="text-status">Looking for someone...</div>
+        <div id="text-partner" class="chip plain-chip"></div>
+      </div>
+
+      <div id="reactions" class="reactions" aria-hidden="true"></div>
+
+      <div class="controls main">
+        <button type="button" id="mic" class="video-only">Mic on</button>
+        <button type="button" id="cam" class="video-only">Camera on</button>
+        <button type="button" id="next" class="primary">Next &rsaquo;</button>
+        <button type="button" id="stop">Stop</button>
+      </div>
+
+      <div class="controls extra">
+        <select id="filter" class="video-only" title="Video effect" aria-label="Video effect"></select>
+        <span class="react-bar" id="react-bar">
+          <button type="button" data-react="laugh" title="Laugh">😂</button>
+          <button type="button" data-react="heart" title="Love">❤️</button>
+          <button type="button" data-react="up" title="Thumbs up">👍</button>
+          <button type="button" data-react="fire" title="Fire">🔥</button>
+          <button type="button" data-react="wave" title="Wave">👋</button>
+          <button type="button" data-react="wow" title="Wow">😮</button>
+        </span>
+        <button type="button" id="btn-friend" title="Ask to be friends">➕ Friend</button>
+        <button type="button" id="btn-friends" title="Your friends">👥</button>
+        <button type="button" id="btn-blur" class="video-only" title="Blur explicit video automatically">🛡️ Auto-blur on</button>
+        <button type="button" id="btn-report" title="Report this person">🚩 Report</button>
+      </div>
+    </section>
+
+    <aside class="chat">
+      <h2>
+        <span>Text chat</span>
+        <span class="tools">
+          <button type="button" class="icon-btn small js-sound" title="Sound effects on/off" aria-label="Toggle sound"></button>
+          <button type="button" class="icon-btn small js-theme" title="Dark / light theme" aria-label="Toggle theme"></button>
+        </span>
+      </h2>
+      <div id="log"></div>
+      <div id="typing" class="typing" aria-live="polite"></div>
+      <form id="chat-form">
+        <input id="chat-input" maxlength="500" autocomplete="off" placeholder="Say hi..." disabled>
+        <button type="submit" id="send" disabled>Send</button>
+      </form>
+    </aside>
+  </div>
+
+  <!-- ================= Pop-ups ================= -->
+  <div id="auth-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="auth-title">
+    <div class="modal-box">
+      <button type="button" class="modal-x" data-close aria-label="Close">×</button>
+      <h2 id="auth-title">Log in</h2>
+      <div class="seg small">
+        <label><input type="radio" name="auth-tab" value="login" checked><span>Log in</span></label>
+        <label><input type="radio" name="auth-tab" value="register"><span>Sign up</span></label>
+      </div>
+      <form id="auth-form">
+        <label class="field">Username
+          <input id="auth-user" maxlength="20" autocomplete="username" required>
+        </label>
+        <label class="field">Password <small id="auth-hint" class="hidden">(at least 8 characters)</small>
+          <input id="auth-pass" type="password" autocomplete="current-password" required>
+        </label>
+        <button type="submit" id="auth-submit" class="cta">Log in</button>
+        <div class="error" id="auth-error" role="alert"></div>
+      </form>
+      <a id="google-btn" class="btn-google hidden" href="/auth/google">Continue with Google</a>
+      <p class="fine">An account lets you add friends and keep your name. You can always chat as a guest.</p>
+    </div>
+  </div>
+
+  <div id="friends-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="friends-title">
+    <div class="modal-box">
+      <button type="button" class="modal-x" data-close aria-label="Close">×</button>
+      <h2 id="friends-title">Friends</h2>
+      <ul id="friends-list" class="friends"></ul>
+      <p id="friends-empty" class="fine hidden">No friends yet. During a chat, press ➕ Friend. If the other person accepts, they'll show up here.</p>
+      <p class="fine">You can invite a friend who is in a chat right now. They'll get a pop-up to accept.</p>
+    </div>
+  </div>
+
+  <div id="report-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="report-title">
+    <div class="modal-box">
+      <button type="button" class="modal-x" data-close aria-label="Close">×</button>
+      <h2 id="report-title">Report this person</h2>
+      <form id="report-form">
+        <label class="field">What's the problem?
+          <select id="report-reason">
+            <option value="nudity">Nudity or sexual content</option>
+            <option value="harassment">Harassment or hate</option>
+            <option value="underage">Looks under 18</option>
+            <option value="spam">Spam or ads</option>
+            <option value="other">Something else</option>
+          </select>
+        </label>
+        <label class="check video-only"><input type="checkbox" id="report-shot" checked> Include a screenshot of their video</label>
+        <label class="check"><input type="checkbox" id="report-chat" checked> Include the recent text messages</label>
+        <p class="fine">Only moderators can see this, and screenshots are deleted after a few weeks. You'll be moved on to someone new.</p>
+        <button type="submit" id="report-submit" class="cta danger">Send report</button>
+        <div class="error" id="report-error" role="alert"></div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toasts" aria-live="polite"></div>
+
+  <div id="ban-screen" class="hidden">
+    <div class="ban-box">
+      <h1>You've been banned</h1>
+      <p id="ban-reason"></p>
+      <p id="ban-until"></p>
+    </div>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.5/socket.io.min.js"></script>
+  <script src="{{ url_for('static', filename='data.js') }}?v={{ asset_v('data.js') }}"></script>
+  <script src="{{ url_for('static', filename='app.js') }}?v={{ asset_v('app.js') }}"></script>
+</body>
+</html>

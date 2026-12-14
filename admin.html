@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>SpinChat admin</title>
+  <style>
+    :root { color-scheme: light dark; --bg:#f4f5fb; --panel:#fff; --text:#1b1f2e; --muted:#6b7188; --border:#dfe2ee; --accent:#7c5cff; --danger:#e0373d; }
+    @media (prefers-color-scheme: dark) {
+      :root { --bg:#0d0e14; --panel:#161823; --text:#eef0f8; --muted:#8d93a8; --border:#272b3d; }
+    }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--text); }
+    main { max-width: 1100px; margin: 0 auto; padding: 20px 16px 60px; }
+    h1 { margin: 0 0 4px; font-size: 1.5rem; }
+    h2 { margin: 32px 0 10px; font-size: 1.1rem; }
+    .muted { color: var(--muted); }
+    .top { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
+    .card { background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:14px; }
+    .flash { background: color-mix(in srgb, var(--accent) 15%, var(--panel)); border:1px solid var(--accent); padding:10px 14px; border-radius:10px; margin:14px 0; }
+    table { width:100%; border-collapse: collapse; background:var(--panel); border:1px solid var(--border); border-radius:12px; overflow:hidden; }
+    th, td { text-align:left; padding:10px 12px; border-bottom:1px solid var(--border); vertical-align: top; font-size:.9rem; }
+    th { color:var(--muted); font-weight:600; font-size:.78rem; text-transform:uppercase; letter-spacing:.04em; }
+    tr:last-child td { border-bottom:0; }
+    button, input, select { font:inherit; }
+    button { border:0; border-radius:8px; padding:7px 11px; background:var(--accent); color:#fff; cursor:pointer; }
+    button.danger { background: var(--danger); }
+    button.plain { background: transparent; color: var(--text); border:1px solid var(--border); }
+    input, select { padding:8px 10px; border:1px solid var(--border); border-radius:8px; background:var(--panel); color:var(--text); }
+    form.inline { display:inline; }
+    .actions { display:flex; gap:6px; flex-wrap:wrap; }
+    .tag { display:inline-block; padding:2px 8px; border-radius:999px; font-size:.75rem; border:1px solid var(--border); }
+    .tag.open { border-color: var(--danger); color: var(--danger); }
+    .shot { width: 120px; border-radius:8px; border:1px solid var(--border); display:block; }
+    details { margin-top: 4px; } summary { cursor:pointer; color: var(--accent); }
+    .chatline { margin:2px 0; } .chatline b { color: var(--muted); font-weight:600; }
+    .login { max-width: 340px; margin: 18vh auto 0; display:flex; flex-direction:column; gap:10px; padding:0 16px; }
+    .err { color: var(--danger); }
+    .banform { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+    @media (max-width: 720px) { table, thead, tbody, tr, th, td { display:block; } thead { display:none; } td { border-bottom:0; } tr { border-bottom:1px solid var(--border); padding:6px 0; } }
+  </style>
+</head>
+<body>
+{% if not logged_in %}
+  <form method="post" action="{{ url_for('admin_login') }}" class="login">
+    <h1>SpinChat admin</h1>
+    <input type="password" name="password" placeholder="Admin password" autofocus required>
+    <button type="submit">Log in</button>
+    {% for m in get_flashed_messages() %}<div class="err">{{ m }}</div>{% endfor %}
+    <small class="muted">Running locally? The password is printed in your terminal when the server starts, and saved in <code>data/admin_password.txt</code>.</small>
+  </form>
+{% else %}
+<main>
+  <div class="top">
+    <div>
+      <h1>SpinChat admin</h1>
+      <div class="muted">{{ stats.connected }} connected · {{ stats.waiting }} waiting · {{ stats.pairs }} chatting</div>
+    </div>
+    <form method="post" action="{{ url_for('admin_logout') }}">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <button class="plain" type="submit">Log out</button>
+    </form>
+  </div>
+
+  {% for m in get_flashed_messages() %}<div class="flash">{{ m }}</div>{% endfor %}
+
+  <h2>Reports</h2>
+  {% if reports %}
+  <table>
+    <thead><tr><th>#</th><th>Reported</th><th>Reason</th><th>Evidence</th><th>Status / actions</th></tr></thead>
+    <tbody>
+    {% for r in reports %}
+      <tr>
+        <td>{{ r.id }}<div class="muted">{{ r.created_at | ts }}</div></td>
+        <td>
+          <b>{{ r.reported_nick or '?' }}</b>
+          {% if r.reported_username %}<div>account: {{ r.reported_username }}</div>{% else %}<div class="muted">guest</div>{% endif %}
+          <div class="muted">IP {{ r.reported_ip }}</div>
+          <div class="muted">reported from {{ r.reporter_ip }}</div>
+        </td>
+        <td>{{ r.reason }}</td>
+        <td>
+          {% if r.shot %}<a href="{{ url_for('admin_shot', name=r.shot) }}" target="_blank" rel="noopener"><img class="shot" src="{{ url_for('admin_shot', name=r.shot) }}" alt="screenshot"></a>{% endif %}
+          {% if r.chat_lines %}
+            <details><summary>{{ r.chat_lines | length }} chat lines</summary>
+              {% for l in r.chat_lines %}<div class="chatline"><b>{{ l.nick }}</b> {{ l.text }}</div>{% endfor %}
+            </details>
+          {% endif %}
+          {% if not r.shot and not r.chat_lines %}<span class="muted">none</span>{% endif %}
+        </td>
+        <td>
+          <span class="tag {{ 'open' if r.status == 'open' }}">{{ r.status }}</span>
+          <div class="actions" style="margin-top:8px">
+            {% for action, label, cls in [('ban24','Ban 24h','danger'), ('ban7d','Ban 7 days','danger'), ('banperm','Ban forever','danger'), ('dismiss','Dismiss','plain')] %}
+            <form class="inline" method="post" action="{{ url_for('admin_report', rid=r.id, action=action) }}">
+              <input type="hidden" name="csrf" value="{{ csrf }}">
+              <button class="{{ cls }}" type="submit">{{ label }}</button>
+            </form>
+            {% endfor %}
+          </div>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="card muted">No reports yet.</div>
+  {% endif %}
+
+  <h2>Ban someone</h2>
+  <form class="card banform" method="post" action="{{ url_for('admin_ban') }}">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <select name="kind"><option value="ip">IP address</option><option value="user">Username</option></select>
+    <input name="value" placeholder="203.0.113.7 or username" required>
+    <select name="hours">
+      <option value="1">1 hour</option><option value="24" selected>24 hours</option>
+      <option value="168">7 days</option><option value="0">Forever</option>
+    </select>
+    <input name="reason" placeholder="Reason" maxlength="200">
+    <button class="danger" type="submit">Ban</button>
+  </form>
+  <p class="muted">Note: an IP ban blocks everyone sharing that address (a school, an office, a mobile network). Use time limits unless it's clearly one person.</p>
+
+  <h2>Active bans</h2>
+  {% if bans %}
+  <table>
+    <thead><tr><th>Who</th><th>Reason</th><th>Expires</th><th></th></tr></thead>
+    <tbody>
+    {% for b in bans %}
+      <tr>
+        <td>{{ 'IP ' ~ b.value if b.kind == 'ip' else 'User ' ~ (b.username or b.value) }}</td>
+        <td>{{ b.reason }}</td>
+        <td>{% if b.expires_at %}in {{ ((b.expires_at - now) / 3600) | round(1) }} h{% else %}never{% endif %}</td>
+        <td>
+          <form class="inline" method="post" action="{{ url_for('admin_unban', ban_id=b.id) }}">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <button class="plain" type="submit">Unban</button>
+          </form>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="card muted">No active bans.</div>
+  {% endif %}
+</main>
+{% endif %}
+</body>
+</html>

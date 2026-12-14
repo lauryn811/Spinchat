@@ -1,0 +1,27 @@
+# Render blueprint. In the Render dashboard: New > Blueprint, then pick your repository.
+services:
+  - type: web
+    name: spinchat
+    runtime: python
+    plan: starter            # a paid plan lets you attach a disk so accounts and bans survive redeploys
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn -w 1 --threads 100 -b 0.0.0.0:$PORT app:app
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: SECRET_KEY
+        generateValue: true
+      - key: ADMIN_PASSWORD
+        sync: false           # you type this in the dashboard
+      - key: TRUST_PROXY
+        value: "1"
+      - key: COOKIE_SECURE
+        value: "1"
+      - key: DATA_DIR
+        value: /var/data      # mount a disk here (see README)
+      - key: TURN_URL
+        sync: false
+      - key: TURN_USERNAME
+        sync: false
+      - key: TURN_CREDENTIAL
+        sync: false
